@@ -1,4 +1,4 @@
-# SokoSafi 🥭
+# SokoSafi 
 
 **“SokoSafi turns good food at risk of going to waste into affordable meals for the community.”**
 
