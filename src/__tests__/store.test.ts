@@ -87,6 +87,28 @@ describe('useSokoSafiStore', () => {
     expect(reservation?.collectedAtIso).toBe(laterNow.toISOString())
   })
 
+  it('restores offer quantity when a pending reservation is cancelled', () => {
+    const offer = useSokoSafiStore.getState().addOffer(freshOfferInput({ quantityAvailable: 5 }), BASE_NOW)
+    const result = useSokoSafiStore.getState().reserveOffer(offer.id, 3, 'Asha', BASE_NOW)
+    expect(useSokoSafiStore.getState().offers.find((o) => o.id === offer.id)?.quantityAvailable).toBe(2)
+
+    useSokoSafiStore.getState().cancelReservation(result.reservationId!)
+
+    expect(useSokoSafiStore.getState().offers.find((o) => o.id === offer.id)?.quantityAvailable).toBe(5)
+    expect(useSokoSafiStore.getState().reservations.find((r) => r.id === result.reservationId)).toBeUndefined()
+  })
+
+  it('does not cancel an already collected reservation', () => {
+    const offer = useSokoSafiStore.getState().addOffer(freshOfferInput({ quantityAvailable: 5 }), BASE_NOW)
+    const result = useSokoSafiStore.getState().reserveOffer(offer.id, 2, 'Asha', BASE_NOW)
+    useSokoSafiStore.getState().markCollected(result.reservationId!, BASE_NOW)
+
+    useSokoSafiStore.getState().cancelReservation(result.reservationId!)
+
+    expect(useSokoSafiStore.getState().offers.find((o) => o.id === offer.id)?.quantityAvailable).toBe(3)
+    expect(useSokoSafiStore.getState().reservations.find((r) => r.id === result.reservationId)?.status).toBe('collected')
+  })
+
   it('resetDemoData restores the seeded offers and reservations', () => {
     useSokoSafiStore.getState().addOffer(freshOfferInput(), BASE_NOW)
     expect(useSokoSafiStore.getState().offers.length).toBeGreaterThan(7)

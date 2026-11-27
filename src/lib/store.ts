@@ -28,6 +28,7 @@ interface SokoSafiState {
   addOffer: (input: NewOfferInput, now?: Date) => Offer
   reserveOffer: (offerId: string, quantity: number, customerName: string, now?: Date) => ReserveResult
   markCollected: (reservationId: string, now?: Date) => void
+  cancelReservation: (reservationId: string) => void
   resetDemoData: (now?: Date) => void
 }
 
@@ -114,6 +115,20 @@ export const useSokoSafiStore = create<SokoSafiState>()(
               ? { ...r, status: 'collected', collectedAtIso: now.toISOString() }
               : r,
           ),
+        }))
+      },
+
+      cancelReservation: (reservationId) => {
+        const target = get().reservations.find((r) => r.id === reservationId)
+        if (!target || target.status !== 'reserved') return
+
+        set((state) => ({
+          offers: state.offers.map((o) =>
+            o.id === target.offerId
+              ? { ...o, quantityAvailable: o.quantityAvailable + target.quantity }
+              : o,
+          ),
+          reservations: state.reservations.filter((r) => r.id !== reservationId),
         }))
       },
 

@@ -2,12 +2,19 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ReservationStatusBadge, OfferStatusBadge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
-import { formatKes, formatSellBy, toDatetimeLocalValue } from '../lib/format'
+import { formatKes, formatSellBy, getPickupCode, toDatetimeLocalValue } from '../lib/format'
 import { suggestPrice } from '../lib/pricing'
 import { useSokoSafiStore } from '../lib/store'
 import { useNow } from '../lib/useNow'
 import { isDraftValid, validateOfferDraft, type OfferDraft, type OfferFieldErrors } from '../lib/validation'
 import { CATEGORIES, PICKUP_AREAS, getOfferStatus } from '../types'
+
+const SELL_BY_PRESETS = [
+  { label: '+1h (50% off)', hours: 1 },
+  { label: '+3h (40% off)', hours: 3 },
+  { label: '+8h (30% off)', hours: 8 },
+  { label: '+18h (20% off)', hours: 18 },
+] as const
 
 function initialDraft(now: Date): OfferDraft {
   const defaultSellBy = new Date(now.getTime() + 4 * 60 * 60 * 1000)
@@ -29,6 +36,7 @@ export function ShopPage() {
   const reservations = useSokoSafiStore((s) => s.reservations)
   const addOffer = useSokoSafiStore((s) => s.addOffer)
   const markCollected = useSokoSafiStore((s) => s.markCollected)
+  const cancelReservation = useSokoSafiStore((s) => s.cancelReservation)
 
   const [draft, setDraft] = useState<OfferDraft>(() => initialDraft(now))
   const [finalPriceTouched, setFinalPriceTouched] = useState(false)
@@ -70,6 +78,29 @@ export function ShopPage() {
     }
   }
 
+  function applySellByPreset(hours: number) {
+    const presetDate = new Date(now.getTime() + hours * 60 * 60 * 1000)
+    handlePriceOrDateChange({ sellByLocal: toDatetimeLocalValue(presetDate) })
+  }
+
+  function fillSampleOffer() {
+    const sampleSellBy = new Date(now.getTime() + 3 * 60 * 60 * 1000)
+    const sampleSuggestion = suggestPrice(120, now, sampleSellBy)
+    setFinalPriceTouched(false)
+    setErrors({})
+    setSuccessMessage(null)
+    setDraft({
+      shopName: 'Bamburi Bake House',
+      itemName: 'Whole Wheat Loaf',
+      category: 'Bakery',
+      pickupArea: 'Bamburi',
+      quantityAvailable: '10',
+      originalPricePerItem: '120',
+      finalPricePerItem: String(sampleSuggestion.suggestedPricePerItem),
+      sellByLocal: toDatetimeLocalValue(sampleSellBy),
+    })
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const validationErrors = validateOfferDraft(draft, now)
@@ -91,7 +122,7 @@ export function ShopPage() {
       sellByIso,
     })
 
-    setSuccessMessage(`"${draft.itemName}" was published. Customers can now find it in Browse Offers.`)
+    setSuccessMessage(`"${draft.itemName.trim()}" was published. Customers can now find it in Browse Offers.`)
     setDraft(initialDraft(now))
     setFinalPriceTouched(false)
     setErrors({})
@@ -100,9 +131,11 @@ export function ShopPage() {
   const sortedOffers = [...offers].sort(
     (a, b) => new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime(),
   )
-  const sortedReservations = [...reservations].sort(
-    (a, b) => new Date(b.reservedAtIso).getTime() - new Date(a.reservedAtIso).getTime(),
-  )
+  const sortedReservations = [...reservations].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'reserved' ? -1 : 1
+    return new Date(b.reservedAtIso).getTime() - new Date(a.reservedAtIso).getTime()
+  })
+  const pendingCount = reservations.filter((r) => r.status === 'reserved').length
 
   return (
     <div className="container section">
@@ -120,7 +153,12 @@ export function ShopPage() {
       </div>
 
       <section className="panel" style={{ marginBottom: 32 }}>
-        <h2>Post a surplus offer</h2>
+        <div className="panel__header-row">
+          <h2>Post a surplus offer</h2>
+          <button type="button" className="btn btn-outline btn-sm" onClick={fillSampleOffer}>
+            Fill sample offer
+          </button>
+        </div>
         <form onSubmit={handleSubmit} noValidate>
           <div className="form-grid">
             <div className="field">
@@ -128,6 +166,7 @@ export function ShopPage() {
               <input
                 id="shopName"
                 className="input"
+                placeholder="e.g. Bamburi Bake House"
                 value={draft.shopName}
                 aria-invalid={Boolean(errors.shopName)}
                 onChange={(e) => updateDraft({ shopName: e.target.value })}
@@ -140,6 +179,7 @@ export function ShopPage() {
               <input
                 id="itemName"
                 className="input"
+                placeholder="e.g. Whole Wheat Loaf"
                 value={draft.itemName}
                 aria-invalid={Boolean(errors.itemName)}
                 onChange={(e) => updateDraft({ itemName: e.target.value })}
@@ -192,6 +232,7 @@ export function ShopPage() {
                 className="input"
                 type="number"
                 min={1}
+                placeholder="e.g. 10"
                 value={draft.quantityAvailable}
                 aria-invalid={Boolean(errors.quantityAvailable)}
                 onChange={(e) => updateDraft({ quantityAvailable: e.target.value })}
@@ -209,6 +250,18 @@ export function ShopPage() {
                 aria-invalid={Boolean(errors.sellByLocal)}
                 onChange={(e) => handlePriceOrDateChange({ sellByLocal: e.target.value })}
               />
+              <div className="preset-chips" aria-label="Quick sell-by presets">
+                {SELL_BY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.hours}
+                    type="button"
+                    className="preset-chip"
+                    onClick={() => applySellByPreset(preset.hours)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               {errors.sellByLocal && <span className="field-error">{errors.sellByLocal}</span>}
             </div>
 
@@ -219,6 +272,7 @@ export function ShopPage() {
                 className="input"
                 type="number"
                 min={1}
+                placeholder="e.g. 120"
                 value={draft.originalPricePerItem}
                 aria-invalid={Boolean(errors.originalPricePerItem)}
                 onChange={(e) => handlePriceOrDateChange({ originalPricePerItem: e.target.value })}
@@ -272,7 +326,7 @@ export function ShopPage() {
           )}
 
           {successMessage && (
-            <div className="callout callout--success" role="status">
+            <div className="callout callout--success" role="status" style={{ marginBottom: 16 }}>
               <span aria-hidden="true">✅</span>
               <p style={{ margin: 0 }}>{successMessage}</p>
             </div>
@@ -285,7 +339,80 @@ export function ShopPage() {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2>Your offers</h2>
+        <h2>
+          Reservations{' '}
+          {pendingCount > 0 && (
+            <span className="badge badge--reserved" style={{ verticalAlign: 'middle', marginLeft: 8 }}>
+              {pendingCount} awaiting pickup
+            </span>
+          )}
+        </h2>
+        {sortedReservations.length === 0 ? (
+          <EmptyState
+            title="No reservations yet"
+            description="When customers reserve an offer, it will show up here so you can confirm pickup."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Pickup code</th>
+                  <th>Item</th>
+                  <th>Shop</th>
+                  <th>Customer</th>
+                  <th>Qty</th>
+                  <th>Due at pickup</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedReservations.map((reservation) => (
+                  <tr key={reservation.id}>
+                    <td>
+                      <span className="pickup-code-pill">{getPickupCode(reservation.id)}</span>
+                    </td>
+                    <td>{reservation.itemName}</td>
+                    <td>{reservation.shopName}</td>
+                    <td>{reservation.customerName}</td>
+                    <td>{reservation.quantity}</td>
+                    <td>
+                      <strong>{formatKes(reservation.discountedPricePerItem * reservation.quantity)}</strong>
+                    </td>
+                    <td>
+                      <ReservationStatusBadge status={reservation.status} />
+                    </td>
+                    <td>
+                      {reservation.status === 'reserved' && (
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => markCollected(reservation.id)}
+                          >
+                            Mark collected
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger-outline btn-sm"
+                            onClick={() => cancelReservation(reservation.id)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2>All offers ({sortedOffers.length})</h2>
         {sortedOffers.length === 0 ? (
           <EmptyState title="No offers yet" description="Post your first surplus offer above." />
         ) : (
@@ -320,55 +447,6 @@ export function ShopPage() {
                     <td>{formatSellBy(offer.sellByIso)}</td>
                     <td>
                       <OfferStatusBadge status={getOfferStatus(offer, now)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section>
-        <h2>Reservations</h2>
-        {sortedReservations.length === 0 ? (
-          <EmptyState
-            title="No reservations yet"
-            description="When customers reserve an offer, it will show up here so you can confirm pickup."
-          />
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Customer</th>
-                  <th>Qty</th>
-                  <th>Reserved at</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedReservations.map((reservation) => (
-                  <tr key={reservation.id}>
-                    <td>{reservation.itemName}</td>
-                    <td>{reservation.customerName}</td>
-                    <td>{reservation.quantity}</td>
-                    <td>{formatSellBy(reservation.reservedAtIso)}</td>
-                    <td>
-                      <ReservationStatusBadge status={reservation.status} />
-                    </td>
-                    <td>
-                      {reservation.status === 'reserved' && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => markCollected(reservation.id)}
-                        >
-                          Mark collected
-                        </button>
-                      )}
                     </td>
                   </tr>
                 ))}

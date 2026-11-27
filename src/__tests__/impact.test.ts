@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { computeImpact } from '../lib/impact'
-import type { Reservation } from '../types'
+import { computeDashboardBreakdown, computeImpact } from '../lib/impact'
+import type { Offer, Reservation } from '../types'
 
 function makeReservation(overrides: Partial<Reservation>): Reservation {
   return {
@@ -62,5 +62,61 @@ describe('computeImpact', () => {
     ]
     const impact = computeImpact(reservations)
     expect(impact.totalSavingsKes).toBe(40 + 240)
+  })
+})
+
+describe('computeDashboardBreakdown', () => {
+  it('computes recovered shop revenue, rescue rate, and area/category totals', () => {
+    const now = new Date('2024-06-01T12:00:00.000Z')
+    const offers: Offer[] = [
+      {
+        id: 'o1',
+        shopName: 'Tudor Bites Bakery',
+        itemName: 'Mandazi',
+        category: 'Bakery',
+        pickupArea: 'Tudor',
+        quantityAvailable: 4,
+        quantityPosted: 6,
+        originalPricePerItem: 150,
+        finalPricePerItem: 100,
+        sellByIso: '2024-06-01T18:00:00.000Z',
+        createdAtIso: '2024-06-01T08:00:00.000Z',
+      },
+    ]
+    const reservations = [
+      makeReservation({
+        id: 'r1',
+        offerId: 'o1',
+        quantity: 2,
+        status: 'collected',
+        discountedPricePerItem: 100,
+        collectedAtIso: '2024-06-01T11:00:00.000Z',
+      }),
+      makeReservation({
+        id: 'r2',
+        offerId: 'o1',
+        quantity: 2,
+        status: 'reserved',
+        discountedPricePerItem: 100,
+      }),
+    ]
+
+    const breakdown = computeDashboardBreakdown(offers, reservations, now)
+    expect(breakdown.shopRevenueRecoveredKes).toBe(200)
+    expect(breakdown.pendingUnits).toBe(2)
+    expect(breakdown.pendingReservations).toBe(1)
+    expect(breakdown.rescueRatePercent).toBe(50)
+    expect(breakdown.byArea[0]).toEqual({
+      label: 'Tudor',
+      rescuedUnits: 2,
+      reservedUnits: 2,
+      availableUnits: 4,
+    })
+    expect(breakdown.byCategory[0]).toEqual({
+      label: 'Bakery',
+      rescuedUnits: 2,
+      reservedUnits: 2,
+      availableUnits: 4,
+    })
   })
 })

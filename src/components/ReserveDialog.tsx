@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { formatKes, formatSellBy } from '../lib/format'
+import { formatKes, formatSellBy, getPickupCode } from '../lib/format'
 import { useSokoSafiStore } from '../lib/store'
 import type { Offer } from '../types'
 
 interface ReserveDialogProps {
   offer: Offer | null
   onClose: () => void
+}
+
+interface ConfirmationDetails {
+  pickupCode: string
+  quantity: number
+  totalKes: number
+  savingsKes: number
+  shopName: string
+  pickupArea: string
+  sellByIso: string
 }
 
 export function ReserveDialog({ offer, onClose }: ReserveDialogProps) {
@@ -16,9 +26,7 @@ export function ReserveDialog({ offer, onClose }: ReserveDialogProps) {
   const [quantity, setQuantity] = useState(1)
   const [customerName, setCustomerName] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [confirmed, setConfirmed] = useState<{ quantity: number; shopName: string; pickupArea: string } | null>(
-    null,
-  )
+  const [confirmed, setConfirmed] = useState<ConfirmationDetails | null>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -35,17 +43,26 @@ export function ReserveDialog({ offer, onClose }: ReserveDialogProps) {
   }, [offer])
 
   const maxQuantity = offer ? Math.min(offer.quantityAvailable, 10) : 1
+  const safeQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 1
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!offer) return
     const result = reserveOffer(offer.id, quantity, customerName)
-    if (!result.ok) {
+    if (!result.ok || !result.reservationId) {
       setError(result.error ?? 'Something went wrong. Please try again.')
       return
     }
     setError(null)
-    setConfirmed({ quantity, shopName: offer.shopName, pickupArea: offer.pickupArea })
+    setConfirmed({
+      pickupCode: getPickupCode(result.reservationId),
+      quantity,
+      totalKes: offer.finalPricePerItem * quantity,
+      savingsKes: (offer.originalPricePerItem - offer.finalPricePerItem) * quantity,
+      shopName: offer.shopName,
+      pickupArea: offer.pickupArea,
+      sellByIso: offer.sellByIso,
+    })
   }
 
   return (
@@ -67,7 +84,12 @@ export function ReserveDialog({ offer, onClose }: ReserveDialogProps) {
               From {offer.shopName} · {offer.pickupArea} · Sell by {formatSellBy(offer.sellByIso)}
             </p>
             <p style={{ fontWeight: 700 }}>
-              {formatKes(offer.finalPricePerItem)} each · Total: {formatKes(offer.finalPricePerItem * quantity)}
+              {formatKes(offer.finalPricePerItem)} each · Pay at pickup: {formatKes(offer.finalPricePerItem * safeQuantity)}
+              {offer.originalPricePerItem > offer.finalPricePerItem && (
+                <span className="discount-chip" style={{ marginLeft: 8 }}>
+                  Save {formatKes((offer.originalPricePerItem - offer.finalPricePerItem) * safeQuantity)}
+                </span>
+              )}
             </p>
 
             <div className="field">
@@ -125,15 +147,20 @@ export function ReserveDialog({ offer, onClose }: ReserveDialogProps) {
         {confirmed && (
           <div className="confirmation-panel">
             <h3>🎉 Reservation confirmed!</h3>
+            <div className="pickup-code-box">
+              <span className="pickup-code-box__label">Your pickup code</span>
+              <strong className="pickup-code-box__value">{confirmed.pickupCode}</strong>
+            </div>
             <p>
               You've reserved <strong>{confirmed.quantity}</strong> item(s) from{' '}
-              <strong>{confirmed.shopName}</strong>.
+              <strong>{confirmed.shopName}</strong> ({confirmed.pickupArea}).
             </p>
             <p>
-              Pickup area: <strong>{confirmed.pickupArea}</strong>. Please arrive before the sell-by time and
-              mention your name to the shop.
+              Pay <strong>{formatKes(confirmed.totalKes)}</strong> at pickup before{' '}
+              <strong>{formatSellBy(confirmed.sellByIso)}</strong>
+              {confirmed.savingsKes > 0 ? ` (saving ${formatKes(confirmed.savingsKes)})` : ''}.
             </p>
-            <p style={{ fontSize: '0.85rem', color: 'var(--color-ink-soft)' }}>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-ink-soft)', marginBottom: 0 }}>
               Reminder: this is a reservation, not a payment, and food safety is not verified by SokoSafi.
             </p>
             <div className="modal__actions">

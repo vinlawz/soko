@@ -157,36 +157,31 @@ This exact flow was run manually against the dev server before shipping:
 
 ## 9. Deployment
 
-The app is a static single-page app (SPA) with no backend, which makes **Firebase Hosting** the
-simplest fit (Cloud Run would mean building and running a container just to serve static files —
-unnecessary extra cost and complexity for this prototype).
-
-**⚠️ Not yet deployed.** This environment has no Firebase/Google Cloud CLI, credentials, or
-project access, so deployment has not been performed. The steps below are ready to run as-is once
-you have access.
+The app is a static single-page app (SPA) with no backend, deployed on **Firebase Hosting** at:
+https://soko-ce130.web.app (project `soko-ce130`).
 
 ### Prerequisites
 
 - A Google account and a Firebase project (Hosting is available on the free **Spark** plan — no
   billing account required for this app's expected usage).
-- [Node.js](https://nodejs.org/) 20+ and the Firebase CLI: `npm install -g firebase-tools`.
+- [Node.js](https://nodejs.org/) 20+ and the Firebase CLI (`npx -y firebase-tools@latest`).
 
 ### One-time setup
 
 ```powershell
-firebase login
-firebase use --add        # select or create your Firebase project, give it an alias e.g. "default"
+npx -y firebase-tools@latest login
+npx -y firebase-tools@latest use <project-id>
 ```
 
-This repo already includes a ready-to-use `firebase.json` (serves `dist/`, rewrites all routes to
-`index.html` for client-side routing). `firebase use --add` creates a local `.firebaserc` which is
-intentionally git-ignored since it's specific to your project.
+This repo includes a ready-to-use `firebase.json` (serves `dist/`, rewrites all routes to
+`index.html` for client-side routing). `.firebaserc` is intentionally git-ignored since it is
+specific to your Firebase project.
 
 ### Build & deploy
 
 ```powershell
 npm run build
-firebase deploy --only hosting
+npx -y firebase-tools@latest deploy --only hosting --project soko-ce130
 ```
 
 Firebase prints the live Hosting URL (`https://<your-project-id>.web.app`) when the deploy

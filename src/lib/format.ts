@@ -1,4 +1,33 @@
-/** Formatting helpers for currency, dates, and countdowns shown across the app. */
+import type { Category } from '../types'
+
+/** Formatting helpers for currency, dates, pickup codes, and countdowns shown across the app. */
+
+const CATEGORY_ICONS: Record<Category, string> = {
+  Bakery: '🥐',
+  'Fruits & Vegetables': '🥭',
+  'Cooked Meals': '🍛',
+  'Dairy & Eggs': '🥛',
+  Snacks: '🥟',
+  'Grains & Cereals': '🌾',
+  Other: '🧺',
+}
+
+export function getCategoryIcon(category: Category): string {
+  return CATEGORY_ICONS[category]
+}
+
+/**
+ * Derives a short, deterministic pickup code (e.g. "SS-4K9A") from a reservation ID
+ * so customers and shops can match pickups without changing stored reservation schemas.
+ */
+export function getPickupCode(reservationId: string): string {
+  let hash = 0
+  for (let i = 0; i < reservationId.length; i += 1) {
+    hash = (hash * 31 + reservationId.charCodeAt(i)) >>> 0
+  }
+  const code = hash.toString(36).toUpperCase().padStart(4, '0').slice(-4)
+  return `SS-${code}`
+}
 
 const kesFormatter = new Intl.NumberFormat('en-KE', {
   style: 'currency',

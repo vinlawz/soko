@@ -1,15 +1,25 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
+import { useSokoSafiStore } from '../lib/store'
+import { useNow } from '../lib/useNow'
+import { getOfferStatus } from '../types'
 import { ResetDemoButton } from './ResetDemoButton'
 
-const NAV_LINKS = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/browse', label: 'Browse Offers' },
-  { to: '/shop', label: 'Shop Portal' },
-  { to: '/impact', label: 'Impact' },
-]
-
 export function Layout({ children }: { children: ReactNode }) {
+  const now = useNow()
+  const offers = useSokoSafiStore((s) => s.offers)
+  const reservations = useSokoSafiStore((s) => s.reservations)
+
+  const activeCount = offers.filter((o) => getOfferStatus(o, now) === 'active').length
+  const pendingPickups = reservations.filter((r) => r.status === 'reserved').length
+
+  const navLinks = [
+    { to: '/', label: 'Home', end: true, count: null },
+    { to: '/browse', label: 'Browse Offers', end: false, count: activeCount > 0 ? activeCount : null },
+    { to: '/shop', label: 'Shop Portal', end: false, count: pendingPickups > 0 ? pendingPickups : null },
+    { to: '/impact', label: 'Impact', end: false, count: null },
+  ]
+
   return (
     <>
       <a href="#main-content" className="visually-hidden">
@@ -22,14 +32,15 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="brand__tagline">Good food, rescued in time</span>
           </NavLink>
           <nav className="main-nav" aria-label="Main navigation">
-            {NAV_LINKS.map((link) => (
+            {navLinks.map((link) => (
               <NavLink
                 key={link.to}
                 to={link.to}
                 end={link.end}
                 className={({ isActive }) => `main-nav__link${isActive ? ' is-active' : ''}`}
               >
-                {link.label}
+                <span>{link.label}</span>
+                {link.count !== null && <span className="nav-pill">{link.count}</span>}
               </NavLink>
             ))}
           </nav>
